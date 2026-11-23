@@ -1,14 +1,15 @@
 //! Known-answer tests for the sealed-box wire format.
 //!
-//! Sealed boxes are stored, so every release must open the ones earlier releases sealed.
-//! Round-trip tests miss a change made to both `seal` and `unseal`; fixed vectors catch it.
+//! Sealed boxes are stored, so every release that reads format `0x02` must open the boxes
+//! earlier releases sealed. Round-trip tests miss a change made to both `seal` and `unseal`;
+//! fixed vectors catch it.
 //!
 //! Each vector in `kat/vectors.json` seals `plaintext` to the key derived from `seed`, with
 //! `eseed` as the 64-byte X-Wing encapsulation randomness (the ML-KEM message, then the X25519
 //! ephemeral secret). `generate` builds them with `hpke` directly rather than through Holocron,
 //! so a Holocron bug can't leak into the vectors. The first three reuse the `seed` and `eseed`
-//! of the [X-Wing draft's test vectors], whose shared secrets let anyone open them with another
-//! HPKE implementation.
+//! of the [X-Wing draft's test vectors], whose published shared secrets let anyone open them
+//! with just an RFC 9180 key schedule and ChaCha20-Poly1305.
 //!
 //! Never change stored outputs: if only `known_answers_are_reproducible` fails, fix `generate`.
 //! To add a vector, append it with empty `public_key` and `sealed`, then run
