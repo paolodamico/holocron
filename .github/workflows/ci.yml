@@ -73,7 +73,8 @@ jobs:
         run: |
           cargo build
 
-  # Opens the known-answer vectors with the crypto backends that senders on other targets use.
+  # The crypto crates pick SIMD or portable code by target and CPU, so open the known-answer
+  # vectors on the code paths that mobile and wasm builds run.
   test-backends:
     name: Tests (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -85,10 +86,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # chacha20's NEON backend (iOS, aarch64 Android)
+          # iOS and aarch64 Android, e.g. NEON ChaCha20
           - name: arm64
             runner: ubuntu-24.04-arm
-          # Portable chacha20, Poly1305 and SHA-256, 32-bit curve25519 (armv7 Android, wasm32)
+          # The portable code armv7 Android and wasm32 compile to, forced on an x86 runner
           - name: portable 32-bit backends
             runner: ubuntu-latest
             rustflags: >-
@@ -109,7 +110,7 @@ jobs:
         with:
           toolchain: stable
 
-      # rustc ignores unknown --cfg names, so fail if a version whose names these are changes.
+      # rustc ignores --cfg names no crate reads, so pin the versions these names were checked on.
       - name: Check the backend cfg names still apply
         if: matrix.rustflags
         run: >-

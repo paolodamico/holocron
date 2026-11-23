@@ -1,8 +1,21 @@
-//! Known-answer tests (KATs) for the sealed-box wire format.
+//! Known-answer tests for the sealed-box wire format.
 //!
-//! `kat/vectors.json` holds messages sealed under fixed keys with fixed
-//! encapsulation randomness. Every release must keep opening them. See
-//! `kat/README.md` for how they are generated and what each one covers.
+//! Sealed boxes are stored, so every release must open the ones earlier releases sealed.
+//! Round-trip tests miss a change made to both `seal` and `unseal`; fixed vectors catch it.
+//!
+//! Each vector in `kat/vectors.json` seals `plaintext` to the key derived from `seed`, with
+//! `eseed` as the 64-byte X-Wing encapsulation randomness (the ML-KEM message, then the X25519
+//! ephemeral secret). `generate` builds them with `hpke` directly rather than through Holocron,
+//! so a Holocron bug can't leak into the vectors. The first three reuse the `seed` and `eseed`
+//! of the [X-Wing draft's test vectors], whose shared secrets let anyone open them with another
+//! HPKE implementation.
+//!
+//! Never change stored outputs: if only `known_answers_are_reproducible` fails, fix `generate`.
+//! To add a vector, append it with empty `public_key` and `sealed`, then run
+//! `cargo test --test kat -- --ignored fill_new_vectors`.
+//!
+//! [X-Wing draft's test vectors]:
+//!     https://datatracker.ietf.org/doc/html/draft-connolly-cfrg-xwing-kem-06#appendix-C
 #![expect(clippy::unwrap_used, reason = "clearer in tests")]
 
 use std::convert::Infallible;
@@ -20,8 +33,7 @@ use serde::{Deserialize, Serialize};
 
 const VECTORS: &str = include_str!("kat/vectors.json");
 
-/// Format version `0x02` header, written out by hand so the generator does not
-/// share the library's encoder.
+/// Format version `0x02`, then the KEM, KDF and AEAD IDs.
 const HEADER: [u8; 7] = [0x02, 0x64, 0x7A, 0x00, 0x01, 0x00, 0x03];
 
 #[derive(Deserialize, Serialize)]
@@ -48,7 +60,6 @@ fn vectors() -> Vec<Vector> {
     vectors
 }
 
-/// Hands out the vector's `eseed` as the encapsulation randomness.
 struct FixedRng<'a>(&'a [u8]);
 
 impl TryRng for FixedRng<'_> {
@@ -72,8 +83,6 @@ impl TryRng for FixedRng<'_> {
 
 impl TryCryptoRng for FixedRng<'_> {}
 
-/// Computes `(public_key, sealed)` from a vector's inputs, following the
-/// documented format directly on top of hpke rather than through `holocron`.
 fn generate(vector: &Vector) -> (Vec<u8>, Vec<u8>) {
     let sk = <XWing as Kem>::PrivateKey::from_bytes(&vector.seed).unwrap();
     let pk = XWing::sk_to_pk(&sk);
@@ -97,7 +106,6 @@ fn generate(vector: &Vector) -> (Vec<u8>, Vec<u8>) {
     (pk.to_bytes().to_vec(), sealed)
 }
 
-/// Describes how `unseal` with `info` disagrees with the stored plaintext, if it does.
 fn unseal_mismatch(sk: &SecretKey, vector: &Vector, info: Option<&[u8]>) -> Option<String> {
     let name = &vector.name;
     let call = if info.is_some() { "Some(info)" } else { "None" };
@@ -110,8 +118,7 @@ fn unseal_mismatch(sk: &SecretKey, vector: &Vector, info: Option<&[u8]>) -> Opti
     }
 }
 
-/// Checks every vector and reports all failures at once, so a change that breaks
-/// only some of them (say, those with `info`) shows the pattern.
+/// Reports every failing vector at once, so a change that breaks only some shows the pattern.
 #[test]
 fn unseal_known_answers() {
     let mut failures = Vec::new();
@@ -138,8 +145,6 @@ fn unseal_known_answers() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The stored outputs are exactly what `generate` computes from the stored
-/// inputs, so anyone can rebuild and audit the file from its inputs alone.
 #[test]
 fn known_answers_are_reproducible() {
     let mut failures = Vec::new();
@@ -156,9 +161,6 @@ fn known_answers_are_reproducible() {
     );
 }
 
-/// Fills `public_key` and `sealed` for vectors that have neither, then rewrites
-/// `kat/vectors.json`. Refuses to write if any existing vector no longer
-/// reproduces, and never touches outputs already in the file.
 #[test]
 #[ignore = "rewrites tests/kat/vectors.json; run only when adding vectors"]
 fn fill_new_vectors() {
