@@ -113,10 +113,21 @@ jobs:
         with:
           version: v50.0.3
 
+      # sha2 has a wasm32 SIMD path behind simd128, which would replace the portable code.
+      - name: Check wasm32 still runs portable code
+        if: matrix.target == 'wasm32-wasip1'
+        run: |
+          if rustc --print cfg --target wasm32-wasip1 | grep -qx 'target_feature="simd128"'; then
+            echo "::error::wasm32-wasip1 now enables simd128, so sha2 skips its portable code"
+            exit 1
+          fi
+
+      # wasm32 aborts on panic, which drops captured failure messages and skips the rest of
+      # that test binary.
       - name: Run tests
         env:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
-        run: cargo test --target ${{ matrix.target }}
+        run: cargo test --target ${{ matrix.target }} --no-fail-fast -- --nocapture
 
   cross:
     name: Cross-compile (${{ matrix.target }})
