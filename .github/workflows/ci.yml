@@ -110,8 +110,8 @@ jobs:
         with:
           toolchain: stable
 
-      # rustc ignores --cfg names no crate reads, so fail if Cargo.lock no longer has the
-      # versions these names were checked against.
+      # rustc ignores --cfg names no crate reads, so fail if dependency resolution no longer
+      # picks the versions these names were checked against.
       - name: Check the backend cfg names still apply
         if: matrix.rustflags
         run: >-
