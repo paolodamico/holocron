@@ -122,8 +122,8 @@ jobs:
             exit 1
           fi
 
-      # wasm32 aborts on panic, which drops captured failure messages and skips the rest of
-      # that test binary.
+      # wasm32 aborts on the first panic: --nocapture keeps its message, but the rest of that
+      # test binary doesn't run (--no-fail-fast still runs the others).
       - name: Run tests
         env:
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
