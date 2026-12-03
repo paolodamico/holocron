@@ -89,15 +89,11 @@ jobs:
           # iOS and aarch64 Android, e.g. NEON ChaCha20
           - name: arm64
             runner: ubuntu-24.04-arm
-          # The portable code armv7 Android and wasm32 compile to, forced on an x86 runner
-          - name: portable 32-bit backends
+            target: aarch64-unknown-linux-gnu
+          # The portable code that armv7 Android and wasm32 builds run
+          - name: wasm32
             runner: ubuntu-latest
-            rustflags: >-
-              --cfg chacha20_backend="soft" --cfg poly1305_backend="soft"
-              --cfg sha2_backend="soft" --cfg curve25519_dalek_bits="32"
-
-    env:
-      RUSTFLAGS: ${{ matrix.rustflags }}
+            target: wasm32-wasip1
 
     steps:
       - name: Checkout code
@@ -109,17 +105,18 @@ jobs:
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable branch HEAD as of 2026-05-20 (https://github.com/dtolnay/rust-toolchain/tree/stable)
         with:
           toolchain: stable
+          targets: ${{ matrix.target }}
 
-      # rustc ignores --cfg names no crate reads, so fail if dependency resolution no longer
-      # picks the versions these names were checked against.
-      - name: Check the backend cfg names still apply
-        if: matrix.rustflags
-        run: >-
-          cargo tree -e normal --depth 0
-          -i chacha20@0.10 -i poly1305@0.9 -i sha2@0.11 -i curve25519-dalek@5
+      - name: Install wasmtime
+        if: matrix.target == 'wasm32-wasip1'
+        uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3 (https://github.com/bytecodealliance/actions/releases/tag/v1.1.3)
+        with:
+          version: v50.0.3
 
       - name: Run tests
-        run: cargo test
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+        run: cargo test --target ${{ matrix.target }}
 
   cross:
     name: Cross-compile (${{ matrix.target }})
